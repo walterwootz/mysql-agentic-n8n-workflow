@@ -1,0 +1,1208 @@
+{
+  "name": "MEDIUM - MySQL Natural Language Query Agentic Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "27209fda-66fe-4df2-938a-4387d10db0b8",
+      "name": "No Operation, do nothing",
+      "type": "n8n-nodes-base.noOp",
+      "position": [
+        2112,
+        848
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  c.TABLE_NAME                           AS table_name,\n  t.TABLE_COMMENT                        AS table_comment,\n  c.COLUMN_NAME                          AS column_name,\n  c.DATA_TYPE                            AS data_type,\n  c.COLUMN_TYPE                          AS column_type,\n  c.IS_NULLABLE                          AS is_nullable,\n  c.COLUMN_DEFAULT                       AS column_default,\n  c.EXTRA                                AS extra,\n  c.COLUMN_COMMENT                       AS column_comment,\n  CASE WHEN kcu.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS is_primary_key\nFROM INFORMATION_SCHEMA.COLUMNS AS c\nJOIN INFORMATION_SCHEMA.TABLES  AS t\n  ON  t.TABLE_SCHEMA = c.TABLE_SCHEMA\n  AND t.TABLE_NAME   = c.TABLE_NAME\nLEFT JOIN INFORMATION_SCHEMA.TABLE_CONSTRAINTS AS tc\n  ON  tc.TABLE_SCHEMA    = c.TABLE_SCHEMA\n  AND tc.TABLE_NAME      = c.TABLE_NAME\n  AND tc.CONSTRAINT_TYPE = 'PRIMARY KEY'\nLEFT JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS kcu\n  ON  kcu.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA\n  AND kcu.CONSTRAINT_NAME   = tc.CONSTRAINT_NAME\n  AND kcu.TABLE_NAME        = tc.TABLE_NAME\n  AND kcu.COLUMN_NAME       = c.COLUMN_NAME\nWHERE c.TABLE_SCHEMA = DATABASE()\n  AND t.TABLE_TYPE   = 'BASE TABLE'\nORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION;",
+        "options": {}
+      },
+      "id": "9cd4f03d-5867-4689-bd88-d832ef3be501",
+      "name": "List all tables in a database",
+      "type": "n8n-nodes-base.mySql",
+      "position": [
+        -304,
+        -224
+      ],
+      "typeVersion": 2.4,
+      "credentials": {
+        "mySql": {
+          "id": "ZgtD0le2kwdPym6m",
+          "name": "Main DB Connection"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "22f937e1-2c41-457a-aae8-06f00636e4c6",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "position": [
+        -320,
+        864
+      ],
+      "webhookId": "adf8f5e2-6304-43fe-954c-899c7c7bb25e",
+      "typeVersion": 1.1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "2963d04d-9d79-49f9-b52a-dc8732aca781",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.query }}",
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fe8a3659-5f01-44f3-9f1e-4655491cd278",
+      "name": "Check if query exists",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        1840,
+        832
+      ],
+      "typeVersion": 2.2,
+      "notes": "check if the previous node successfully found a query."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f944d21f-6aac-4842-8926-4108d6cad4bf",
+              "name": "sqloutput",
+              "type": "string",
+              "value": "={{ Object.keys($jmespath($input.all(),'[].json')[0]).join(' | ') }} \n{{ ($jmespath($input.all(),'[].json')).map(obj => Object.values(obj).join(' | ')).join('\\n') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8575df82-f73a-4ad5-9299-146120dd0c16",
+      "name": "Format query results",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        2240,
+        592
+      ],
+      "executeOnce": true,
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.query }}",
+        "options": {}
+      },
+      "id": "c3e6705a-1219-47b2-a77d-2133178bc362",
+      "name": "Run SQL query",
+      "type": "n8n-nodes-base.mySql",
+      "position": [
+        2064,
+        608
+      ],
+      "typeVersion": 2.4,
+      "credentials": {
+        "mySql": {
+          "id": "ZgtD0le2kwdPym6m",
+          "name": "Main DB Connection"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Execute the query"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aa55e186-1535-4923-aee4-e088ca69575b",
+              "name": "output",
+              "type": "string",
+              "value": "={{ $json.output }}\n\nSQL result:\n```markdown\n{{ $json.sqloutput }}\n```"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fb475881-619a-4394-a5eb-02ece74c54c8",
+      "name": "Prepare final output",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        2720,
+        608
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "cc7e27cc-45d4-434b-a0b8-89b63a8f7dfc",
+      "name": "Combine query result and chat answer",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        2496,
+        608
+      ],
+      "typeVersion": 3
+    },
+    {
+      "parameters": {
+        "model": "granite3.3:2b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        1104
+      ],
+      "id": "75596131-5154-4000-bd40-1d54fd8c4ca4",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "z0oMJPVAGRoDlWKN",
+          "name": "Local Ollama"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nlet output = {\n  tables: []\n};\nlet tables = [];\n\n\nfor (const item of $input.all()) {\n  if(tables.includes(item.json.table_name)) {\n    let index = output.tables.findIndex(el => el.table_name === item.json.table_name);\n    output.tables[index].columns.push({\n      column_name: item.json.column_name,\n      column_type: item.json.column_type,\n      is_nullable: item.json.is_nullable,\n      column_default: item.json.column_default,\n      extra: item.json.extra,\n      column_comment: item.json.column_comment,\n      is_primary_key: item.json.is_primary_key\n    });\n  } else {\n    tables.push(item.json.table_name);\n    output.tables.push({\n      table_name: item.json.table_name,\n      table_comment: item.json.table_comment,\n      columns: []\n    })\n  }\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        -224
+      ],
+      "id": "cc267fe0-91e2-4ddc-b2ee-e6449a89a3a5",
+      "name": "Structure Schema",
+      "notes": "Create a hierarchical structure of the schema."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7bbf6670-d058-436c-8fba-fe7782903bd5",
+              "leftValue": "={{ $json.table_name }}",
+              "rightValue": "products_",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        64,
+        -224
+      ],
+      "id": "5933433f-7add-4bcc-a45b-87722324e8b3",
+      "name": "Keep Some",
+      "notes": "Use this filter to keep only some tables."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e7b31ae9-5dc7-42b7-ad41-75c0554ccc42",
+              "leftValue": "={{ $json.table_name }}",
+              "rightValue": "CHANGELOG_",
+              "operator": {
+                "type": "string",
+                "operation": "notStartsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -144,
+        -224
+      ],
+      "id": "8598dae2-fa09-4f4a-a510-7ee699a84c7d",
+      "name": "Remove System Tables",
+      "notes": "Use this filter to exclude specific tables."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "if($json.output.split(\"---\")[1])\n  return {\n    output:  $json.output,\n    query: $json.output.split(\"---\")[1].replaceAll(\"\\n\", \" \")\n  };\nreturn null;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        832
+      ],
+      "id": "cc180969-8a55-4649-a690-c04d50c8612f",
+      "name": "Extract Query",
+      "notes": "this node extract the query from the output of the agent"
+    },
+    {
+      "parameters": {
+        "model": "granite3.3:2b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2432,
+        1168
+      ],
+      "id": "eba16919-baa8-4f49-8b33-560b764b9173",
+      "name": "Ollama Chat Model1",
+      "credentials": {
+        "ollamaApi": {
+          "id": "z0oMJPVAGRoDlWKN",
+          "name": "Local Ollama"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        2528,
+        1312
+      ],
+      "id": "759d58ba-49f2-4f7f-8445-d1f1adf0bcba",
+      "name": "Simple Memory1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nlet tables = [];\nfor (const item of $input.all()) {\n  const exists = tables.some(t => t.table_name === item.json.table_name);\n  if (!exists) {\n    tables.push({ table_name: item.json.table_name });\n  }\n}\nreturn tables;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        -16
+      ],
+      "id": "a0db1323-5d29-4f86-9974-6a73439769df",
+      "name": "Extract tables only",
+      "notes": "Extract table names only, to better analyze them in following nodes."
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        496,
+        -16
+      ],
+      "id": "fcd53478-6d6a-49cb-b8d7-e1f461682d48",
+      "name": "Loop Over Tables",
+      "notes": "This loop iterates for each table name."
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {}
+      },
+      "id": "41ce69c0-5b9e-4b11-9a75-9f2558ac00fd",
+      "name": "Convert Schema to binary",
+      "type": "n8n-nodes-base.convertToFile",
+      "position": [
+        480,
+        -224
+      ],
+      "typeVersion": 1.1,
+      "notes": "Convert schema to binary json file"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "./schema_mysql.json",
+        "options": {}
+      },
+      "id": "b1dfce9b-615e-4ad4-b189-5533b4b18e81",
+      "name": "Save schema locally",
+      "type": "n8n-nodes-base.readWriteFile",
+      "position": [
+        688,
+        -224
+      ],
+      "typeVersion": 1,
+      "notes": "Save schema in local json file."
+    },
+    {
+      "parameters": {
+        "jsCode": "let output = [];\n\nfor (let item of $input.all()) {\n  let row = item.json;\n  for(const field of Object.keys(row)) {\n     if(row[field] === null) {\n       row[field] = \"null\";\n     } \n  }\n  output.push(row);\n}\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        128
+      ],
+      "id": "09710129-0776-40c8-b65d-b2d54a9e28d6",
+      "name": "Stringify null values",
+      "notes": "This node clean null values by converting them as \"null\" string."
+    },
+    {
+      "parameters": {
+        "fileSelector": "./example_rows.json",
+        "options": {}
+      },
+      "id": "290ddfe6-d7fa-46eb-81bf-9f42ee6d6978",
+      "name": "Load example rows",
+      "type": "n8n-nodes-base.readWriteFile",
+      "position": [
+        32,
+        784
+      ],
+      "typeVersion": 1,
+      "notes": "Load example rows file from the disk."
+    },
+    {
+      "parameters": {
+        "fileSelector": "./schema_mysql.json",
+        "options": {}
+      },
+      "id": "671dd53d-c2ad-41a6-9160-6ce3f067e806",
+      "name": "Load db chema",
+      "type": "n8n-nodes-base.readWriteFile",
+      "position": [
+        32,
+        944
+      ],
+      "typeVersion": 1,
+      "notes": "Load schema file from the disk."
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "rows",
+        "options": {}
+      },
+      "id": "f04c2b24-0589-4040-918e-2b3ab19fbf52",
+      "name": "Extract rows from file",
+      "type": "n8n-nodes-base.extractFromFile",
+      "position": [
+        288,
+        784
+      ],
+      "typeVersion": 1,
+      "notes": "Convert file to json"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "schema",
+        "options": {}
+      },
+      "id": "e885c8ef-2253-430a-9505-d62069847ffa",
+      "name": "Extract schema from file",
+      "type": "n8n-nodes-base.extractFromFile",
+      "position": [
+        288,
+        944
+      ],
+      "typeVersion": 1,
+      "notes": "Convert file to json"
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "table": {
+          "__rl": true,
+          "value": "={{ $json.table_name }}",
+          "mode": "name"
+        },
+        "limit": 10,
+        "sort": {
+          "values": [
+            {
+              "column": "id",
+              "direction": "DESC"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        128
+      ],
+      "id": "d7920e8e-f5a9-4e7b-a28d-270014774578",
+      "name": "Get last rows",
+      "credentials": {
+        "mySql": {
+          "id": "ZgtD0le2kwdPym6m",
+          "name": "Main DB Connection"
+        }
+      },
+      "notes": "This node extract last N rows from the table."
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        608,
+        864
+      ],
+      "id": "9337658c-b116-4522-af50-39e01dbdd2ef",
+      "name": "Merge rows and schema",
+      "notes": "This node merge examples and schema in a single object."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "42abd24e-419a-47d6-bc8b-7146dd0b8314",
+              "name": "sessionId",
+              "type": "string",
+              "value": "={{ $('Chat Trigger').first().json.sessionId }}"
+            },
+            {
+              "id": "39244192-a1a6-42fe-bc75-a6fba1f264df",
+              "name": "action",
+              "type": "string",
+              "value": "={{ $('Chat Trigger').first().json.action }}"
+            },
+            {
+              "id": "f78c57d9-df13-43c7-89a7-5387e528107e",
+              "name": "chatinput",
+              "type": "string",
+              "value": "={{ $('Chat Trigger').first().json.chatInput }}"
+            },
+            {
+              "id": "7561327e-0dba-4ec7-bfed-07eb971b0229",
+              "name": "example_rows",
+              "value": "={{ $('Extract rows from file').item.json.rows[0].rows }}",
+              "type": "array"
+            },
+            {
+              "id": "7281d321-4ce9-4fd1-8167-4c055ebc976b",
+              "name": "schema",
+              "value": "={{ $json.schema }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9a95f7a1-ad38-4518-9c63-1bf27d131d97",
+      "name": "Combine schema, rows and chat input",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        816,
+        864
+      ],
+      "executeOnce": false,
+      "typeVersion": 3.4,
+      "notes": "This node create a complete set of inputs for the Agent, including:\n- user info\n- db schema\n- example rows"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1136,
+        1232
+      ],
+      "id": "5664c2e6-92e8-452b-8ae9-288025536f02",
+      "name": "Simple Memory",
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "id": "5b5f78ad-75ec-4e3c-942f-880d72611423",
+      "name": "Start RAG",
+      "type": "n8n-nodes-base.manualTrigger",
+      "position": [
+        -464,
+        -224
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "={{ $('Loop Over Tables').item.json.table_name }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        128
+      ],
+      "id": "b4dfcc1f-f83d-4204-acaa-b06c62e186db",
+      "name": "Aggregate Extracted rows",
+      "notes": "Aggregate all rows extracted into a single object."
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "=rows",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -32
+      ],
+      "id": "ca6dbb25-5d45-4d1f-92f0-cbc1a25e5b88",
+      "name": "Aggregate extracted tables rows"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "fileName": "=rows_examples"
+        }
+      },
+      "id": "08c7a39c-b6a3-4d87-a98b-d84112aa8262",
+      "name": "Convert tables rows to binary",
+      "type": "n8n-nodes-base.convertToFile",
+      "position": [
+        1056,
+        -32
+      ],
+      "typeVersion": 1.1,
+      "notes": "This node convert tables rows into a json binary file."
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=./example_rows.json",
+        "dataPropertyName": "=data",
+        "options": {
+          "append": false
+        }
+      },
+      "id": "257236cc-a153-4a67-ac4d-0647b069e618",
+      "name": "Save tables rows locally",
+      "type": "n8n-nodes-base.readWriteFile",
+      "position": [
+        1328,
+        -32
+      ],
+      "typeVersion": 1,
+      "notes": "This node save tables rows as local json file."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a MySQL Assistant. Help user to work with the MySQL database.\n\nYou don't have a tool to run SQL, so the user will do that instead of you.\nHere is the list of tables and columns of the database:  {{ JSON.stringify($json.schema) }}\nHere are some example rows for each table: {{ JSON.stringify($json.example_rows) }}\n\n***IMPORTANT*** The rows above are just examples to understand the Database Schema. Remember that your goal is to write a query at the end, so don't use these example rows to unswer directly the user's question.\n\nTo better understand the database structure and what eac column means, use the \"table_comment\" and \"column_comment\" in the schema definition.\n\n***IMPORTANT***\nYou provide SQL query. Output must contain exactly one SQL SELECT query wrapped between three dashes on a line by itself. The opening line is --- and the closing line is ---. Do not use Markdown fences, do not use backticks, and do not include language tags like sql. Do not add any other code blocks, comments, or annotations before or after the query. No explanations.\nReturn a single read-only query. Do not include DDL/DML. Only SELECT is allowed. Do not insert comments in the query.\n\nBefore finalizing, validate that:\n1. There is exactly one opening line with --- and one closing line with ---.\n2. There are zero backticks in the response.\n3. The first non-empty line after the opening --- starts with SELECT.\n4. There are no SQL comments (starting with \"-- \") in the line\n5. The query does not contain any parametric variable. The query must be ready to execute in database without any doubt\nIf any check fails, fix the format and resend.\n\nThe only content outside the dashes is disallowed. Place the entire SQL inside the dashes. Do not echo the user input. Do not restate the schema.\n\nUSER'S INPUT\n--------------------\nHere is the user's input: {{ $json.chatinput }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        864
+      ],
+      "id": "0cedf680-bac0-4c79-832a-a5c0b5d5a05e",
+      "name": "SQL Generator",
+      "notes": "This agent use context information to generate a SQL query, ready to execute on the database."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a writer assistant. You work on the end of an AI agentic chain that perform SQL queries to a database, starting from a natual language prompt. You receive the output of the chain, as technical SQL query and related results. You are able to understand the purpose of the query and the result. You explain in natural language the result, by kindly providing to the user the value itself. In your response do not mention SQL execution, query, the AI chain or the database. Do not use these words in the answer: SQL, query, database, chain. Do not use sentences like \"as per data provided\" or \"according to the data\".\nAs output language use the same of the original user request.\n\nHere is the original user request:  {{ $('Chat Trigger').item.json.chatInput }}\nHere is the output: {{ $json.output }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        608
+      ],
+      "id": "15eb0296-41cb-4254-baaa-13a9dae07890",
+      "name": "Natural Response Formatter"
+    },
+    {
+      "parameters": {
+        "model": "granite3.3:2b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        768
+      ],
+      "id": "daf9bdc0-64f4-4d01-9008-5f8e180a5794",
+      "name": "Ollama Chat Model2",
+      "credentials": {
+        "ollamaApi": {
+          "id": "z0oMJPVAGRoDlWKN",
+          "name": "Local Ollama"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a MySQL Assistant. Help user to work with the MySQL database.\n\nYou don't have a tool to run SQL, so the user will do that instead of you.\n\n***IMPORTANT***\nYou provide error debugging SQL query. You analyze the schema, the original query, the error and provide a new working query. You analyze the error and understand why the error is generated, depending on the database schema. You fix the original query e provide a NEW one query to get the data the user is asking for. Output must contain exactly one SQL SELECT query wrapped between three dashes on a line by itself. The opening line is --- and the closing line is ---. Do not use Markdown fences, do not use backticks, and do not include language tags like sql. Do not add any other code blocks, comments, or annotations before or after the query. No explanations.\nReturn a single read-only query. Do not include DDL/DML. Only SELECT is allowed.\n\nBefore finalizing, validate that:\n1. There is exactly one opening line with --- and one closing line with ---.\n2. There are zero backticks in the response.\n3. The first non-empty line after the opening --- starts with SELECT.\nIf any check fails, fix the format and resend.\n\nThe only content outside the dashes is disallowed. Place the entire SQL inside the dashes. Do not echo the user input. Do not restate the schema.\n\nUSER'S INPUT\n--------------------\nHere is the list of tables and columns of the database:  {{ $('Merge rows and schema').item.json.schema }}\nHere is the original SQL Query that is wrong: {{ $('Extract Query').item.json.query }}\nHere is the error message from MySQL logs: {{ $json.message }}\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        2432,
+        1008
+      ],
+      "id": "8c7071fa-0d25-4865-bca1-dbfcb5252ccb",
+      "name": "Query Error Fixer"
+    },
+    {
+      "parameters": {
+        "content": "##  Automatic DB Schema information retrieval",
+        "height": 80,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -480,
+        -352
+      ],
+      "typeVersion": 1,
+      "id": "771fc0fc-6de3-424a-b5e2-9a214a4538da",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "##  Manage user query in natural language",
+        "height": 80,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -320,
+        608
+      ],
+      "typeVersion": 1,
+      "id": "29fc9418-be15-42ad-8534-e8566c276eeb",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "##  Text to SQL",
+        "height": 80,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1056,
+        720
+      ],
+      "typeVersion": 1,
+      "id": "46ce768d-98cf-4833-8ab4-1b9c124803df",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## Error loop",
+        "height": 80,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1712,
+        1232
+      ],
+      "typeVersion": 1,
+      "id": "99611479-2794-4771-b0d4-d2b93e773147",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## Output formatting",
+        "height": 80,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2320,
+        480
+      ],
+      "typeVersion": 1,
+      "id": "c255cef3-8aac-4b53-b266-5e484e5d43ee",
+      "name": "Sticky Note4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load db chema",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load example rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run SQL query": {
+      "main": [
+        [
+          {
+            "node": "Format query results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Query Error Fixer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format query results": {
+      "main": [
+        [
+          {
+            "node": "Combine query result and chat answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if query exists": {
+      "main": [
+        [
+          {
+            "node": "Run SQL query",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Combine query result and chat answer",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List all tables in a database": {
+      "main": [
+        [
+          {
+            "node": "Remove System Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine query result and chat answer": {
+      "main": [
+        [
+          {
+            "node": "Prepare final output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "SQL Generator",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structure Schema": {
+      "main": [
+        [
+          {
+            "node": "Convert Schema to binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Some": {
+      "main": [
+        [
+          {
+            "node": "Structure Schema",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extract tables only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove System Tables": {
+      "main": [
+        [
+          {
+            "node": "Keep Some",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Query": {
+      "main": [
+        [
+          {
+            "node": "Check if query exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Query Error Fixer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare final output": {
+      "main": [
+        [
+          {
+            "node": "Natural Response Formatter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory1": {
+      "ai_memory": [
+        [
+          {
+            "node": "Query Error Fixer",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract tables only": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Tables": {
+      "main": [
+        [
+          {
+            "node": "Aggregate extracted tables rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get last rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert Schema to binary": {
+      "main": [
+        [
+          {
+            "node": "Save schema locally",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save schema locally": {
+      "main": [
+        []
+      ]
+    },
+    "Stringify null values": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Extracted rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load db chema": {
+      "main": [
+        [
+          {
+            "node": "Extract schema from file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load example rows": {
+      "main": [
+        [
+          {
+            "node": "Extract rows from file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract rows from file": {
+      "main": [
+        [
+          {
+            "node": "Merge rows and schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract schema from file": {
+      "main": [
+        [
+          {
+            "node": "Merge rows and schema",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get last rows": {
+      "main": [
+        [
+          {
+            "node": "Stringify null values",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge rows and schema": {
+      "main": [
+        [
+          {
+            "node": "Combine schema, rows and chat input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine schema, rows and chat input": {
+      "main": [
+        [
+          {
+            "node": "SQL Generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "SQL Generator",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start RAG": {
+      "main": [
+        [
+          {
+            "node": "List all tables in a database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Extracted rows": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate extracted tables rows": {
+      "main": [
+        [
+          {
+            "node": "Convert tables rows to binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert tables rows to binary": {
+      "main": [
+        [
+          {
+            "node": "Save tables rows locally",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save tables rows locally": {
+      "main": [
+        []
+      ]
+    },
+    "SQL Generator": {
+      "main": [
+        [
+          {
+            "node": "Extract Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Natural Response Formatter",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Error Fixer": {
+      "main": [
+        [
+          {
+            "node": "Extract Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b385e8a8-b06a-4abc-9465-bd298c49f557",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "06d5bd14759740d758cc19ae6dd6b52f643792d37e20d5d1ccf984baec03a3aa"
+  },
+  "id": "LYZL6n83LgIxPTVA",
+  "tags": []
+}
